@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>MARK YIU - AI COMMAND CENTER V13</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        :root { 
+            --cyan: #00f2ea; --gold: #ffd700; --bg: #010101; --red: #ff0050; 
+            --glass: rgba(10, 10, 10, 0.9); --neon-blue: 0 0 15px rgba(0, 242, 234, 0.6);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'JetBrains Mono', 'Courier New', monospace; }
+        body { background: var(--bg); color: #eee; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* HEADER REDISEÑADO - ALTO CONTRASTE */
+        header { 
+            padding: 15px 30px; background: #000; border-bottom: 3px solid var(--cyan);
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 0 25px rgba(0, 242, 234, 0.2);
+        }
+
+        .radar-container {
+            position: relative; width: 50px; height: 50px; border-radius: 50%;
+            border: 2px solid var(--cyan); overflow: hidden; box-shadow: var(--neon-blue);
+        }
+        .radar-sweep {
+            position: absolute; width: 100%; height: 100%;
+            background: conic-gradient(from 0deg, transparent 50%, var(--cyan));
+            animation: sweep 2s linear infinite;
+        }
+
+        /* RELOJ Y FECHA IMPACTANTE */
+        .info-center { text-align: right; line-height: 1.2; }
+        #clock { font-size: 1.6rem; color: var(--cyan); font-weight: 900; text-shadow: var(--neon-blue); }
+        #date { font-size: 0.75rem; color: var(--gold); letter-spacing: 2px; }
+
+        /* BANNER DE COFRES */
+        #money-banner {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 80px;
+            background: linear-gradient(90deg, #000, var(--gold), #000); color: #000; z-index: 10000;
+            text-align: center; line-height: 80px; font-size: 2rem; font-weight: 900;
+            animation: flash 0.5s infinite; text-shadow: 0 0 20px #fff;
+        }
+
+        /* GRID PRINCIPAL */
+        main { flex: 1; display: grid; grid-template-columns: 1fr 450px; gap: 15px; padding: 15px; overflow: hidden; }
+        .panel { background: var(--glass); border-radius: 15px; border: 1px solid #333; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+        .panel-header { background: #0c0c0c; padding: 12px 20px; font-size: 0.85rem; color: var(--cyan); border-bottom: 1px solid var(--cyan); letter-spacing: 3px; font-weight: bold; }
+
+        /* MONITOR DE MENCIONES - ESTILO FICHA */
+        #mention-monitor { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+        .bubble {
+            background: rgba(255, 255, 255, 0.03); border-radius: 12px; border: 1px solid #222;
+            border-left: 6px solid var(--cyan); padding: 18px; animation: slideIn 0.4s ease-out;
+        }
+        .intel-header { display: flex; align-items: center; gap: 15px; margin-bottom: 12px; }
+        .avatar { width: 55px; height: 55px; border-radius: 8px; border: 2px solid var(--cyan); box-shadow: var(--neon-blue); }
+        .user-id { color: var(--cyan); font-weight: 900; font-size: 1rem; }
+        .live-source { color: var(--gold); font-size: 0.75rem; background: rgba(255, 215, 0, 0.1); padding: 2px 8px; border-radius: 4px; }
+
+        /* PANEL DE CONFIGURACIÓN LATERAL */
+        #config-panel {
+            position: fixed; right: -300px; top: 0; width: 300px; height: 100%;
+            background: #000; border-left: 2px solid var(--cyan); z-index: 10001;
+            transition: 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28); padding: 20px;
+            box-shadow: -10px 0 30px rgba(0,0,0,0.8);
+        }
+        #config-panel.open { right: 0; }
+        .toggle-btn {
+            position: absolute; left: -40px; top: 50%; width: 40px; height: 80px;
+            background: var(--cyan); border-radius: 10px 0 0 10px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; color: #000; font-size: 1.5rem;
+        }
+        .config-title { color: var(--cyan); font-size: 1.2rem; border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 20px; text-align: center; }
+
+        /* DRONES */
+        #drone-strip { display: grid; grid-template-columns: repeat(10, 1fr); background: #000; padding: 10px; gap: 6px; }
+        .drone-box { padding: 10px 0; text-align: center; font-size: 0.7rem; color: #333; border: 1px solid #222; border-radius: 6px; }
+        .drone-box.active { color: var(--cyan); border-color: var(--cyan); box-shadow: inset 0 0 10px rgba(0, 242, 234, 0.1); }
+        .drone-box.hunting { background: var(--red) !important; color: white !important; box-shadow: 0 0 20px var(--red); animation: pulse 0.5s infinite; }
+
+        @keyframes sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes flash { 50% { opacity: 0.5; } }
+        @keyframes pulse { 50% { transform: scale(1.05); } }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(50px); } to { opacity: 1; transform: translateX(0); } }
+
+        .controls { background: #000; padding: 20px; display: flex; gap: 15px; border-top: 2px solid #111; }
+        input { flex: 1; background: #0a0a0a; border: 1px solid #444; color: var(--cyan); padding: 15px; border-radius: 8px; outline: none; font-size: 1rem; }
+        button { background: var(--cyan); color: #000; border: none; padding: 0 30px; font-weight: 900; border-radius: 8px; cursor: pointer; transition: 0.3s; }
+        button:hover { background: #fff; box-shadow: 0 0 20px #fff; }
+    </style>
+</head>
+<body>
+
+    <div id="money-banner">🔥 DETECTADA EXTRACCIÓN DE MONEDAS DISPONIBLE 🔥</div>
+
+    <header>
+        <div class="radar-container"><div id="radar-sweep" class="radar-sweep"></div></div>
+        <div style="font-weight: 900; letter-spacing: 5px; flex: 1; text-align: center; font-size: 1.2rem;">MARK YIU // <span style="color:var(--cyan)">V13 CORE</span></div>
+        <div class="info-center">
+            <div id="clock">00:00:00</div>
+            <div id="date">CARGANDO...</div>
+        </div>
+    </header>
+
+    <main>
+        <div class="panel">
+            <div class="panel-header">🛰️ TRÁFICO DE DATOS EN TIEMPO REAL</div>
+            <div id="log-monitor" style="padding: 15px; font-size: 0.8rem; color: #555; overflow-y: auto;"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-header">🚨 DETECCIONES E INTERCEPTACIONES</div>
+            <div id="mention-monitor"></div>
+        </div>
+    </main>
+
+    <div id="drone-strip"></div>
+
+    <div class="controls">
+        <input type="text" id="target-user" placeholder="INGRESAR OBJETIVO TIKTOK (SIN @)...">
+        <button onclick="lanzarDron()">INICIAR RASTREO</button>
+    </div>
+
+    <div id="config-panel">
+        <div class="toggle-btn" onclick="toggleConfig()">◀</div>
+        <div class="config-title">CONFIGURACIÓN</div>
+        <div style="color: #666; font-size: 0.8rem; text-align: center;">MÓDULOS DE EXPANSIÓN<br>EN DESARROLLO...</div>
+    </div>
+
+    <script>
+        const socket = io('http://localhost:5000');
+        let dronCount = 0;
+
+        // Generar Drones
+        const strip = document.getElementById('drone-strip');
+        for(let i=0; i<20; i++) {
+            const div = document.createElement('div');
+            div.className = 'drone-box';
+            div.id = `drone-${i}`;
+            div.innerText = `UNIT-${i+1}`;
+            strip.appendChild(div);
+        }
+
+        function toggleConfig() {
+            const p = document.getElementById('config-panel');
+            p.classList.toggle('open');
+            document.querySelector('.toggle-btn').innerText = p.classList.contains('open') ? "▶" : "◀";
+        }
+
+        function lanzarDron() {
+            const input = document.getElementById('target-user');
+            const user = input.value.trim().replace('@', '');
+            if(!user) return;
+            socket.emit('activar_dron_manual', { slot: dronCount, user: user });
+            document.getElementById(`drone-${dronCount}`).className = 'drone-box active';
+            addLog(`CONECTANDO UNIDAD ${dronCount+1} AL LIVE DE @${user}`);
+            dronCount = (dronCount + 1) % 20;
+            input.value = "";
+        }
+
+        // --- LÓGICA DE COFRES (CAPTURA REAL) ---
+        socket.on('cofre_encontrado', (data) => {
+            const banner = document.getElementById('money-banner');
+            const box = document.getElementById(`drone-${data.slot}`);
+            
+            banner.style.display = 'block';
+            box.className = 'drone-box hunting';
+
+            hablar(`Atención Mark. Se ha detectado un cofre activo en el en vivo de ${data.user}. Extracción de activos disponible.`);
+
+            setTimeout(() => { 
+                banner.style.display = 'none'; 
+                box.className = 'drone-box active';
+            }, 20000); // 20 segundos de alerta
+        });
+
+        // --- REPORTE DE MENCIONES ---
+        socket.on('mencion_detectada', (data) => {
+            const monitor = document.getElementById('mention-monitor');
+            const hora = new Date().toLocaleTimeString();
+            
+            const bubble = document.createElement('div');
+            bubble.className = 'bubble';
+            bubble.innerHTML = `
+                <div class="intel-header">
+                    <img src="${data.avatar}" class="avatar" onerror="this.src='https://www.tiktok.com/favicon.ico'">
+                    <div class="user-meta">
+                        <div class="user-id">@${data.user.toUpperCase()}</div>
+                        <div class="live-source">ORIGEN: LIVE DE ${data.targetLive.toUpperCase()}</div>
+                    </div>
+                </div>
+                <div style="background: rgba(0,0,0,0.3); padding: 12px; border-radius: 8px; border: 1px dashed #444;">
+                    <span style="color:#666; font-size:0.6rem; display:block; margin-bottom:5px;">DATO INTERCEPTADO:</span>
+                    <p style="color:#eee; font-size:0.9rem;">"${data.msg}"</p>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-top:10px; font-size:0.6rem; color:#444;">
+                    <span>STATUS: CAPTURADO</span>
+                    <span>TIMESTAMP: ${hora}</span>
+                </div>
+            `;
+            
+            monitor.prepend(bubble);
+            hablar(`Mark, mención de ${data.user} en el live de ${data.targetLive}. Mensaje: ${data.msg}`);
+        });
+
+        function hablar(t) {
+            const s = window.speechSynthesis;
+            const u = new SpeechSynthesisUtterance(t);
+            u.lang = 'es-ES'; u.rate = 1.0; s.speak(u);
+        }
+
+        function addLog(msg) {
+            const log = document.getElementById('log-monitor');
+            const d = document.createElement('div');
+            d.innerHTML = `<span style="color:var(--cyan)">[${new Date().toLocaleTimeString()}]</span> > ${msg}`;
+            log.prepend(d);
+        }
+
+        // Reloj y Fecha pro
+        setInterval(() => { 
+            const n = new Date();
+            document.getElementById('clock').innerText = n.toLocaleTimeString(); 
+            document.getElementById('date').innerText = n.toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase();
+        }, 1000);
+    </script>
+</body>
+</html>
